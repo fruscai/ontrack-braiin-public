@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.db
+.env*
+.DS_Store
+.venv/
+node_modules/
+review-output/
+wake-*.json
+
+# Private fixture records
+/fixtures/registry.json
+/fixtures/registry.sha256
+/fixtures/wow-character-select.json
+/fixtures/wow-source.md

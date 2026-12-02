@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Braiin · Decision viewer</title>
+<style>
+  :root { color-scheme: light; font: 16px system-ui, sans-serif; color: #172529; background: #f1f5f3; }
+  body { width: min(920px, calc(100% - 2rem)); margin: 3rem auto; }
+  h1 { font-size: 2.5rem; margin: 0; letter-spacing: -.055em; }
+  header p, .meta { color: #405655; }
+  label { display: block; font-weight: 650; margin-bottom: .5rem; }
+  input { max-width: 100%; }
+  article { background: white; border: 1px solid #c7d8d3; border-radius: .8rem; padding: 1.25rem; margin: 1rem 0; }
+  h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
+  .badge { width: fit-content; padding: .3rem .65rem; border-radius: .4rem; background: #d4eee4; font-weight: 700; }
+  .badge[data-state="gated"], .badge[data-state="unverified"] { background: #f9eac4; }
+  dl { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: .5rem 1rem; }
+  dt { color: #405655; font-weight: 650; }
+  dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #pilot-output code { overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+  .view-controls { display: flex; gap: .25rem; width: fit-content; padding: .25rem; background: #e1ebe7; border-radius: .65rem; }
+  .view-controls button { font: inherit; font-weight: 650; color: inherit; padding: .45rem 1rem; border: 0; border-radius: .4rem; background: transparent; cursor: pointer; }
+  .view-controls [aria-pressed="true"] { background: #184b41; color: white; }
+  :focus-visible { outline: 3px solid #156c9e; outline-offset: 4px; }
+  .map { color: #302039; background: #fff5fa; border: 1px solid #dcbccf; border-radius: 1.25rem; padding: clamp(.75rem, 3vw, 2rem); margin-top: 1rem; }
+  .map-root { width: fit-content; max-width: 100%; box-sizing: border-box; margin: 0 auto 1.5rem; padding: .9rem 1.3rem; text-align: center; background: #613650; color: white; border-radius: .85rem; position: relative; }
+  .map-root h2, .map-root p { margin: 0; }
+  .map-root p { margin-top: .35rem; font-size: .88rem; }
+  .map-root::after { content: ""; position: absolute; left: 50%; top: 100%; height: 1.5rem; border-left: 2px solid #a86f97; }
+  .branches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; align-items: start; border-top: 2px solid #a86f97; padding-top: 1rem; }
+  .branch { min-width: 0; background: #fbe2ed; border: 1px solid #dcbccf; border-radius: .75rem; box-shadow: 0 2px 5px #61365015; }
+  .branch:nth-child(even) { background: #eee3fa; border-color: #cdbce1; }
+  .branch summary { cursor: pointer; padding: .8rem; font-weight: 750; overflow-wrap: anywhere; }
+  .branch summary span { display: block; margin: .4rem 0 0; font-weight: 550; font-size: .88rem; }
+  .branch summary .badge { font-size: .8rem; color: #41243d; background: #fff8fc; border: 1px solid #cda7c3; }
+  .branch dl { grid-template-columns: minmax(0, 1fr); margin: 0 .8rem .85rem; padding-top: .7rem; border-top: 1px solid #cda7c3; font-size: .89rem; }
+  .branch dt { color: #5d3452; }
+  @media (max-width: 740px) { .branches { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .branches { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 580px) { body { margin-top: 1rem; } dl { grid-template-columns: 1fr; } dd { margin-bottom: .35rem; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Braiin</h1>
+  <p>Read-only viewer for saved OnTrack decisions and wake receipts</p>
+</header>
+<main>
+  <label for="file">Open a saved decision, receipt, or audit</label>
+  <input id="file" type="file" accept=".json,application/json">
+  <p id="status" role="status" class="meta">Choose a saved decision, receipt, or audit.</p>
+  <div id="view-controls" class="view-controls" role="group" aria-label="Display" hidden>
+    <button id="list-mode" type="button" aria-controls="decisions" aria-pressed="true">List</button>
+    <button id="map-mode" type="button" aria-controls="map" aria-pressed="false">Map</button>
+  </div>
+  <section id="decisions" aria-label="Saved decisions"></section>
+  <section id="map" class="map" aria-label="Project map" hidden></section>
+  <details>
+    <summary>Prepare a three-check timing pilot</summary>
+    <p>The plan uses three checks ten minutes apart. Preparing it does not start a scheduler.</p>
+    <form id="pilot-plan">
+      <p><label for="pilot-label">Pilot name</label>
+        <input id="pilot-label" required maxlength="40" placeholder="wednesday-trial"></p>
+      <p><label for="pilot-start">First check (UTC)</label>
+        <input id="pilot-start" required type="datetime-local" step="60"></p>
+      <button type="submit">Prepare plan</button>
+    </form>
+    <p id="pilot-status" role="status"></p>
+    <div id="pilot-output"></div>
+  </details>
+</main>
+<script>
+"use strict";
+const input = document.querySelector("#file");
+const statusLine = document.querySelector("#status");
+const container = document.querySelector("#decisions");
+const map = document.querySelector("#map");
+const controls = document.querySelector("#view-controls");
+const listButton = document.querySelector("#list-mode");
+const mapButton = document.querySelector("#map-mode");
+const states = new Set(["progressing", "solvable", "gated", "paused", "complete", "unverified"]);
+
+function add(parent, tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  parent.append(element);
+  return element;
+}
+
+function display(value) {
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+
+const wakeStates = {
+  held: "Held", failed_checkpoint: "Failed checkpoint", active_no_restart: "Work verified",
+  complete_no_restart: "Goal verified complete", gated_no_restart: "Prerequisite verified",
+  recovery_due: "Restart proposed, not verified", recovery_verified: "Restart verified",
+  handoff_evidence_verified: "Handoff evidence verified"
+};
+const laneNames = {ableton: "Ableton Bridge", parallel_browser: "Parallel Browser",
+  local_meenu: "local_meenu", ontrack: "OnTrack", job_bot: "Job Bot"};
+const validWakeKinds = new Set(["dot_scheduled", "manual_live", "replay"]);
+
+function selectMap(selected) {
+  listButton.setAttribute("aria-pressed", String(!selected));
+  mapButton.setAttribute("aria-pressed", String(selected));
+  container.hidden = selected;
+  map.hidden = !selected;
+}
+
+listButton.addEventListener("click", () => selectMap(false));
+mapButton.addEventListener("click", () => selectMap(true));
+
+function formatTime(seconds) {
+  return Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= 8640000000000
+    ? new Date(seconds * 1000).toISOString().replace("T", " ").replace(".000Z", " UTC")
+    : null;
+}
+
+const pilotForm = document.querySelector("#pilot-plan");
+const pilotLabel = document.querySelector("#pilot-label");
+const pilotStart = document.querySelector("#pilot-start");
+const pilotStatus = document.querySelector("#pilot-status");
+const pilotOutput = document.querySelector("#pilot-output");
+
+pilotForm.addEventListener("submit", event => {
+  event.preventDefault();
+  pilotOutput.replaceChildren();
+  const name = pilotLabel.value;
+  const start = Date.parse(pilotStart.value + ":00Z") / 1000;
+  if (name.length > 40 || !/^[a-z0-9][a-z0-9.-]*$/.test(name)
+      || !Number.isSafeInteger(start) || start % 600 !== 0 || start <= Date.now() / 1000
+      || new Date(start * 1000).toISOString().slice(0, 16) !== pilotStart.value) {
+    pilotStatus.textContent = "Enter a valid pilot name and a future UTC time on a ten-minute boundary.";
+    return;
+  }
+  const slots = [start, start + 600, start + 1200];
+  const label = "local.ontrack.timing." + name;
+  const content = document.createDocumentFragment();
+  const list = add(content, "ol", "");
+  for (const slot of slots) add(list, "li", formatTime(slot));
+  add(content, "p", "Run from the OnTrack directory to validate and print the plist for review.");
+  const command = 'python3 -B pilot_timing_plan.py --label ' + label
+    + ' --directory "$PWD/local-observations/scheduler-pilot/' + label + '" --slots ' + slots.join(" ");
+  add(content, "code", command);
+  const directory = '"$PWD/local-observations/scheduler-pilot/' + label + '"';
+  add(content, "p", "Prepare the private pilot files.");
+  add(content, "code", "python3 -B pilot_workspace.py prepare --label " + label
+    + " --directory " + directory + " --slots " + slots.join(" "));
+  add(content, "p", "Save or refresh the slot view, then choose the JSON file here.");
+  add(content, "code", "python3 -B pilot_workspace.py inspect --directory "
+    + directory + ' > "$PWD/local-observations/' + label + '-view.json"');
+  add(content, "p", "Check whether this exact pilot is registered.");
+  add(content, "code", "python3 -B pilot_timing_plan.py --status --label " + label);
+  add(content, "p", "Open the owner window for the prepared pilot.");
+  add(content, "code", "python3 -B pilot_operator.py gui --directory " + directory);
+  pilotOutput.replaceChildren(content);
+  pilotStatus.textContent = "Plan ready for CLI validation.";
+});
+
+function freshness(reason, verified, fixture) {
+  const text = verified ? "Fresh when checked"
+    : /\bstale\b/i.test(reason ?? "") ? "Evidence may be old or missing"
+      : "Evidence freshness unknown";
+  return fixture ? `Fixture only · ${text}` : text;
+}
+
+const plainStatus = {
+  held: "On hold", gated: "On hold", paused: "On hold", gated_no_restart: "On hold",
+  failed_checkpoint: "Needs attention", unverified: "Needs attention",
+  active_no_restart: "Work confirmed", progressing: "In progress",
+  recovery_due: "Restart suggested", recovery_verified: "Restart confirmed",
+  complete_no_restart: "Complete", complete: "Complete", solvable: "Next step available",
+  handoff_evidence_verified: "Handoff evidence confirmed",
+};
+
+function renderMap(check, descriptor, rows) {
+  const content = document.createDocumentFragment();
+  const root = add(content, "div", "");
+  root.className = "map-root";
+  add(root, "h2", check);
+  add(root, "p", descriptor);
+  const branches = add(content, "div", "");
+  branches.className = "branches";
+  for (const row of rows) {
+    const branch = add(branches, "details", "");
+    branch.className = "branch";
+    const summary = add(branch, "summary", row.name);
+    const badge = add(summary, "span", row.status);
+    badge.className = "badge";
+    badge.dataset.state = row.tone;
+    add(summary, "span", row.freshness);
+    const fields = add(branch, "dl", "");
+    for (const [label, value] of row.fields) {
+      if (value == null || value === "") continue;
+      add(fields, "dt", label);
+      add(fields, "dd", display(value));
+    }
+  }
+  map.replaceChildren(content);
+  controls.hidden = false;
+}
+
+function renderDot(card, receipt) {
+  add(card, "h2", "6. Dot oversight");
+  if (receipt === undefined) {
+    add(card, "p", "Not in this Watch receipt. The separate Dot checklist is not verified by these five lanes.");
+    return;
+  }
+  const sealed = receipt?.lane === "dot" && receipt.state === "verified"
+    && receipt.verified === true && /^[0-9a-f]{64}$/.test(receipt.receipt_sha256 ?? "");
+  const held = receipt?.lane === "dot" && receipt.state === "held"
+    && receipt.verified === false && typeof receipt.reason === "string" && receipt.reason.trim();
+  const badge = add(card, "p", sealed ? "Verified in saved receipt" : held ? "Held" : "Unverified");
+  badge.className = "badge";
+  badge.dataset.state = sealed ? "verified" : "gated";
+  if (held) {
+    add(card, "p", receipt.reason);
+    return;
+  }
+  if (!sealed) {
+    add(card, "p", "The separate Dot receipt is incomplete or invalid.");
+    return;
+  }
+  const fields = add(card, "dl", "");
+  const rows = [
+    ["Receipt SHA-256", receipt.receipt_sha256],
+    ["Caffeine PID", receipt.caffeine_pid],
+    ["Cursor ownership", receipt.cursor_state],
+    ["Report", receipt.report_disposition],
+    ["Evidence references", receipt.refs],
+    ["Exact lane action references", receipt.action_refs]
+  ];
+  for (const [label, value] of rows) {
+    if (value === undefined) continue;
+    add(fields, "dt", label);
+    add(fields, "dd", display(value));
+  }
+}
+
+function renderWake(report) {
+  const preview = report.mode === "read_only_preflight";
+  const validPreview = report.state === "preview" && report.receipt_recorded === false
+    && report.recovery_reserved === false && !Object.hasOwn(report, "receipt_sha256")
+    && !Object.hasOwn(report, "qualifies") && typeof report.would_qualify === "boolean"
+    && typeof report.dot?.verified === "boolean"
+    && (report.dot.verified ? report.dot.state === "verified"
+      : report.dot.state === "held" && typeof report.dot.reason === "string" && report.dot.reason.trim())
+    && (!report.would_qualify || (report.wake?.kind === "dot_scheduled" && report.dot.verified));
+  if (!validWakeKinds.has(report.wake?.kind) || !Number.isSafeInteger(report.wake?.at)
+      || report.wake.at < 0 || typeof report.wake.id !== "string" || !report.wake.id
+      || !(preview ? validPreview : /^[0-9a-f]{64}$/.test(report.receipt_sha256 ?? ""))
+      || !Array.isArray(report.lanes) || report.lanes.length !== 5) {
+    throw new Error(preview ? "Invalid Watch preflight." : "Invalid five-lane Watch receipt.");
+  }
+  const seen = new Set(), targets = new Set();
+  const cards = document.createDocumentFragment();
+  const branches = [];
+  const fixture = report.wake.kind === "replay";
+  for (const lane of report.lanes) {
+    if (!lane || typeof lane.lane !== "string" || !lane.lane
+        || !Object.hasOwn(wakeStates, lane.state) || typeof lane.reason !== "string"
+        || !lane.reason || typeof lane.target?.id !== "string" || !lane.target.id
+        || typeof lane.target?.host !== "string" || !lane.target.host
+        || (preview && (Object.hasOwn(lane, "recovery_request") || Object.hasOwn(lane, "idempotency_key")))
+        || (lane.checklist_step !== undefined && !(preview && lane.checklist_step === null)
+            && (!Number.isInteger(lane.checklist_step)
+            || lane.checklist_step < 1 || lane.checklist_step > 8))) {
+      throw new Error("Invalid lane in the saved receipt.");
+    }
+    const key = JSON.stringify([lane.target.host, lane.target.id]);
+    if (seen.has(lane.lane) || targets.has(key)) throw new Error("Repeated lane or exact target.");
+    if (preview && report.would_qualify && (lane.exact_read_verified !== true
+      || !["active_no_restart", "complete_no_restart", "recovery_verified",
+        "handoff_evidence_verified", "gated_no_restart"].includes(lane.state))) {
+      throw new Error("Invalid Watch preflight readiness.");
+    }
+    seen.add(lane.lane);
+    targets.add(key);
+    const card = add(cards, "article", "");
+    add(card, "h2", Object.hasOwn(laneNames, lane.lane) ? laneNames[lane.lane] : lane.lane);
+    const badge = add(card, "p", preview ? `Preview · ${wakeStates[lane.state]}` : wakeStates[lane.state]);
+    badge.className = "badge";
+    badge.dataset.state = ["held", "failed_checkpoint", "gated_no_restart", "recovery_due"]
+      .includes(lane.state) ? "gated" : lane.state;
+    branches.push({
+      name: card.children[0].textContent,
+      status: preview ? `Preview · ${plainStatus[lane.state]}` : plainStatus[lane.state],
+      tone: badge.dataset.state,
+      freshness: freshness(lane.reason, lane.exact_read_verified === true, fixture),
+      fields: [
+        ["Goal", lane.recovery_request?.goal],
+        ["Native Goal status", lane.goal_status],
+        ["What we saw", lane.exact_read_verified === true ? lane.connector_ref : null],
+        ["Last checked", lane.exact_read_verified === true ? formatTime(lane.collected_at) : null],
+        ["Exact turn", lane.exact_read_verified === true ? lane.turn : null],
+        [badge.dataset.state === "gated" ? "What needs attention" : "Result",
+          lane.recovery?.missing_proof ?? lane.reason],
+        ["Next step", lane.recovery?.next_action],
+        ["Recorded state", lane.state],
+        ["Recorded reason", lane.recovery?.missing_proof && lane.recovery.missing_proof !== lane.reason ? lane.reason : null],
+        ["Goal evidence reference", lane.goal_status_ref],
+      ],
+    });
+    const fields = add(card, "dl", "");
+    for (const [label, value] of [
+      ["Checklist step", lane.checklist_step ?? "Not established"],
+      ["Reason", lane.reason],
+      ["Same action", lane.same_action ?? "Not recorded"],
+      ["Exact target", lane.target.id],
+      ["Fresh exact read", lane.exact_read_verified === true ? "Recorded" : "Not verified"],
+      ...(preview ? [["Native Goal status", lane.goal_status ?? "Unknown"]]
+        : [["Cursor handoff", lane.cursor_handoff === true ? "Evidence recorded; not an action" : "Not verified"]]),
+    ]) {
+      add(fields, "dt", label);
+      add(fields, "dd", String(value));
+    }
+  }
+  const dot = add(cards, "article", "");
+  if (preview) {
+    add(dot, "h2", "6. Dot oversight");
+    add(dot, "p", report.dot.verified ? "Evidence present in preview" : "On hold in preview");
+    if (!report.dot.verified) add(dot, "p", report.dot.reason);
+  } else renderDot(dot, report.dot);
+  const type = preview ? ({replay: "Fixture Watch preview", dot_scheduled: "Scheduled Watch preview",
+    manual_live: "Manual Watch preview"}[report.wake.kind]) : {
+    replay: "Replay fixture, not live", dot_scheduled: "Saved scheduled receipt",
+    manual_live: "Saved manual receipt"}[report.wake.kind];
+  statusLine.textContent = preview
+    ? type + " · No receipt saved · " + (report.would_qualify ? "Ready to record" : "On hold")
+    : type + " · 5 thread checks · "
+      + (report.qualifies === true ? "Runner marked qualified" : "Runner did not qualify this wake")
+      + " · " + report.receipt_sha256.slice(0, 12);
+  container.replaceChildren(cards);
+  renderMap("Last checked", [formatTime(report.checked_at ?? report.wake.at), type,
+    preview ? "No receipt saved" : null].filter(Boolean).join(" · "), branches);
+}
+
+function render(report) {
+  const seen = new Set();
+  if (!report || report.live_dispatch !== false || !["dry-run", "fixture"].includes(report.mode)
+      || !Number.isSafeInteger(report.tick) || report.tick < 0
+      || !Array.isArray(report.decisions) || !report.decisions.length) {
+    throw new Error("Choose an OnTrack dry-run or fixture decision file.");
+  }
+  const cards = document.createDocumentFragment();
+  const branches = [];
+  for (const decision of report.decisions) {
+    if (!decision || typeof decision.thread !== "string" || !decision.thread
+        || !states.has(decision.state) || typeof decision.reason !== "string"
+        || seen.has(decision.thread)) {
+      throw new Error("Decision rows must have unique chat IDs, a known state and a reason.");
+    }
+    seen.add(decision.thread);
+    const card = add(cards, "article", "");
+    add(card, "h2", decision.thread);
+    const badge = add(card, "p", decision.state);
+    badge.className = "badge";
+    badge.dataset.state = decision.state;
+    const fields = add(card, "dl", "");
+    const rows = [
+      ["Reason", decision.reason],
+      ["Goal version", decision.version ?? "Unknown"],
+      ["Goal digest", decision.goal_sha256 ?? "Unknown"],
+      ["Goal source", decision.goal_source ?? "Unknown"],
+      ["Locked targets", decision.end_state ?? "Unknown"],
+      ["Observed evidence", decision.evidence ?? "Unavailable"],
+      ["Observed values", decision.observed_values ?? decision.measured],
+      ["Proof type", decision.proof_kind],
+      ["Earlier evidence", decision.previous_evidence],
+      ["Earlier values", decision.previous],
+      ["Separate checks", decision.auxiliary],
+      ["Failed attempt", decision.failed_attempt],
+      ["Required handoff", decision.missing],
+      ["Permission", decision.permission_evidence ?? decision.permission_needed ?? "Unknown in this saved decision"],
+      ["Proposed action", decision.action],
+      ["Handoff preview", decision.handoff],
+      ["Independent work", decision.independent_work],
+      ["Delivery receipt", decision.delivery ?? "Unavailable in this saved decision"]
+    ];
+    branches.push({
+      name: decision.thread, status: plainStatus[decision.state], tone: decision.state,
+      freshness: freshness(decision.reason, false, report.mode === "fixture"),
+      fields: [
+        ["Goal", decision.end_state], ["Goal source", decision.goal_source],
+        ["What we saw", decision.evidence],
+        ["Observed values", decision.observed_values ?? decision.measured],
+        [["gated", "unverified", "paused"].includes(decision.state) ? "What needs attention" : "Result", decision.reason],
+        ["Next step", decision.missing ?? decision.handoff ?? decision.action],
+        ["Recorded state", decision.state],
+      ],
+    });
+    for (const [label, value] of rows) {
+      if (value === undefined) continue;
+      add(fields, "dt", label);
+      add(fields, "dd", display(value));
+    }
+  }
+  container.replaceChildren(cards);
+  statusLine.textContent = `${report.mode} · Saved tick ${report.tick} · ${seen.size} chat${seen.size === 1 ? "" : "s"}`;
+  renderMap("Last checked", `Tick ${report.tick} · ${report.mode === "fixture" ? "Fixture only" : "Dry run"}`, branches);
+}
+
+function renderGoalResumeRehearsal(report) {
+  const thread = report.target?.id;
+  const fixture = report.mode === "fixture";
+  const labels = {confirmation_required: "Awaiting fixture confirmation",
+    fixture_status_readback: "Fixture status read back", unverified: "Status action unverified",
+    held: "Live recovery held"};
+  const request = report.native_action_preview;
+  if (typeof thread !== "string" || !thread || report.target.host !== "local"
+      || report.live_recovery_proven !== false || !Object.hasOwn(labels, report.state)
+      || (fixture ? !thread.startsWith("fixture:") || report.state === "held"
+        || request?.method !== "thread/goal/set" || request.params?.threadId !== thread
+        || request.params?.status !== "active" || Object.keys(request.params).length !== 2
+        : report.mode !== "disconnected" || report.state !== "held")
+      || (report.state === "fixture_status_readback" && (report.output_verified !== false
+        || report.after?.status !== "active" || report.before?.status !== "blocked"
+        || report.before.thread_id !== thread || report.after.thread_id !== thread
+        || !["objective", "created_at", "tokens_used", "time_used_seconds"]
+          .every(field => report.before[field] === report.after[field])))) {
+    throw new Error("Invalid Goal resume rehearsal.");
+  }
+  const cards = document.createDocumentFragment();
+  const card = add(cards, "article", "");
+  add(card, "h2", labels[report.state]);
+  const fields = add(card, "dl", "");
+  for (const [label, value] of [
+    ["Exact thread", thread], ["Prior turn", report.prior_turn],
+    ["Status before", report.preview?.before?.status ?? report.before?.status],
+    ["Readback status", report.after?.status], ["Requested native action", request],
+    ["Evidence still needed", report.state === "fixture_status_readback"
+      ? "Fresh output from the exact successor" : report.reason],
+  ]) {
+    if (value == null) continue;
+    add(fields, "dt", label);
+    add(fields, "dd", display(value));
+  }
+  statusLine.textContent = fixture ? "Fixture only · Status-only rehearsal" : "Owning Desktop route disconnected";
+  container.replaceChildren(cards);
+}
+
+function validNativeResumeEvidence(evidence, checkedAt) {
+  return evidence && typeof evidence.action_ref === "string" && evidence.action_ref.trim()
+    && typeof evidence.after_ref === "string" && evidence.after_ref.trim()
+    && evidence.action_ref !== evidence.after_ref && formatTime(evidence.action_at)
+    && formatTime(evidence.after_at) && evidence.action_at <= evidence.after_at && evidence.after_at <= checkedAt;
+}
+
+function renderGoalRecovery(report) {
+  const checked = formatTime(report.checked_at);
+  const continuity = report.identity_method === "native_continuity";
+  const native = report.native_resume_evidence;
+  const identityBound = continuity
+    ? report.before_goal_id == null && report.after_goal_id == null
+      && typeof report.owning_server_ref === "string" && report.owning_server_ref.trim()
+      && formatTime(report.before_created_at) && report.before_created_at === report.after_created_at
+      && report.usage_preserved === true
+    : (!report.identity_method || report.identity_method === "native_id")
+      && typeof report.before_goal_id === "string" && report.before_goal_id.trim()
+      && report.before_goal_id === report.after_goal_id && report.before_goal_id !== report.target?.id;
+  const labels = {held: "Recovery unverified", fixture_verified: "Fixture matched",
+    evidence_matches: "Saved evidence matches · Source review needed"};
+  if (!checked || !Object.hasOwn(labels, report.state)
+      || !["recorded", "fixture"].includes(report.mode) || report.live_recovery_proven !== false
+      || typeof report.target?.id !== "string" || !report.target.id || report.target.host !== "local"
+      || typeof report.reason !== "string" || !report.reason.trim()
+      || !/^[a-f0-9]{64}$/.test(report.review_sha256 ?? "")
+      || (report.state === "fixture_verified" && report.mode !== "fixture")
+      || (report.state === "evidence_matches" && report.mode !== "recorded")
+      || (native !== undefined && (!validNativeResumeEvidence(native, report.checked_at) || !identityBound
+        || !["paused", "blocked"].includes(report.before_status) || report.after_status !== "active"
+        || !formatTime(report.before_at) || report.before_at > native.action_at || report.after_at !== native.after_at
+        || ![report.before_target, report.after_target].every(target => target?.id === report.target.id
+          && target.host === report.target.host)
+        || !/^[a-f0-9]{64}$/.test(report.before_objective_sha256 ?? "")
+        || report.before_objective_sha256 !== report.after_objective_sha256))
+      || (report.state !== "held" && (!identityBound
+        || !["paused", "blocked"].includes(report.before_status) || report.after_status !== "active"
+        || ![report.before_target, report.after_target].every(target => target?.id === report.target.id
+          && target.host === report.target.host)
+        || typeof report.before_turn !== "string" || !report.before_turn || typeof report.after_turn !== "string"
+        || !report.after_turn || report.before_turn === report.after_turn
+        || !formatTime(report.before_at) || !formatTime(report.after_at)
+        || report.before_at > report.after_at || report.after_at > report.checked_at
+        || !/^[a-f0-9]{64}$/.test(report.before_objective_sha256 ?? "")
+        || report.before_objective_sha256 !== report.after_objective_sha256
+        || !/^[a-f0-9]{64}$/.test(report.output_sha256 ?? "")))) {
+    throw new Error("Invalid Goal recovery review.");
+  }
+  const cards = document.createDocumentFragment();
+  const card = add(cards, "article", "");
+  add(card, "h2", "Same-Goal recovery");
+  const badge = add(card, "p", labels[report.state]);
+  badge.className = "badge";
+  badge.dataset.state = report.state === "held" ? "gated" : "unverified";
+  add(card, "p", report.reason);
+  const fields = add(card, "dl", "");
+  for (const [label, value] of [
+    ["Original thread", report.target.id],
+    ["Thread read before", report.before_target?.id], ["Thread read after", report.after_target?.id],
+    ["Goal ID before", report.before_goal_id ?? "Unavailable"],
+    ["Goal ID after", report.after_goal_id ?? "Unavailable"],
+    ["Identity check", report.state === "held" && !native ? null
+      : continuity ? "Owning-server continuity and preserved usage" : "Exact native Goal ID"],
+    ["Native creation time before", formatTime(report.before_created_at)],
+    ["Native creation time after", formatTime(report.after_created_at)],
+    ["Native status before", report.before_status ?? "Unknown"],
+    ["Native status after", report.after_status ?? "Unknown"],
+    ["Read before", formatTime(report.before_at)], ["Read after", formatTime(report.after_at)],
+    ["Objective digest before", report.before_objective_sha256],
+    ["Objective digest after", report.after_objective_sha256],
+    ["Original turn", report.before_turn],
+    [report.after_turn === report.before_turn ? "Turn after action" : "Successor turn", report.after_turn],
+    ["Native resume evidence", native ? "Readbacks match · Review original sources" : null],
+    ["Action timestamp", formatTime(native?.action_at)],
+    ["Action evidence reference", native?.action_ref], ["After-read reference", native?.after_ref],
+    ["Fresh output SHA-256", report.state === "held" ? null : report.output_sha256],
+  ]) {
+    if (value == null) continue;
+    add(fields, "dt", label);
+    add(fields, "dd", display(value));
+  }
+  statusLine.textContent = (report.mode === "fixture" ? "Fixture only" : "Saved Goal recovery review")
+    + " · Checked " + checked;
+  container.replaceChildren(cards);
+}
+
+function validPilotCalendar(row, report) {
+  const log = row.calendar_log;
+  if (!log || report.kind !== "pilot_operator" || log.trigger_proven !== false
+      || !["fixture_only", "window_open", "source_held", "log_empty", "review_required"].includes(log.state)
+      || typeof log.reason !== "string" || !log.reason.trim()
+      || !["slot", "closes_at", "receipt_sha256", "launchd_pid", "launchd_evidence_sha256"]
+        .every(key => log[key] === row[key])
+      || (log.state === "fixture_only") !== (report.mode === "fixture")
+      || (log.state === "window_open") !== (report.mode === "recorded" && report.checked_at <= row.closes_at)) {
+    return false;
+  }
+  const reference = log.invocation_reference;
+  if (reference !== undefined && (!reference || reference.ref !== row.supplied_invocation?.ref
+      || !/^macos-log:[a-f0-9]{64}$/.test(reference.ref ?? "")
+      || reference.reread !== (Array.isArray(log.events)
+        && log.events.some(event => event?.source_reference === reference.ref)))) {
+    return false;
+  }
+  if (log.state !== "review_required") return log.events === undefined;
+  if (!Array.isArray(log.events) || log.events.length === 0) return false;
+  const refs = log.events.flatMap(event => event?.source_reference === undefined ? [] : [event.source_reference]);
+  return new Set(refs).size === refs.length && log.events.every(event => {
+    const time = Date.parse(event?.timestamp) / 1000;
+    return typeof event?.message === "string" && event.message.trim()
+      && (event.source_reference === undefined || /^macos-log:[a-f0-9]{64}$/.test(event.source_reference))
+      && time >= row.slot && time <= row.closes_at;
+  });
+}
+
+function pilotServiceAbsent(readback, target, label) {
+  const match = /^gui\/(\d+)\/(.+)$/.exec(target ?? "");
+  return match && match[2] === label && readback?.kind === "pilot_service_readback"
+    && readback.state === "absent" && readback.target === target && readback.label === label
+    && readback.exit_code === 113 && typeof readback.diagnostic === "string"
+    && readback.diagnostic.split(/\r?\n/).includes(`Could not find service "${label}" in domain for user gui: ${match[1]}`);
+}
+
+function validSuppliedInvocation(invocation, slot, deadline, mode) {
+  return invocation && Object.keys(invocation).length === 4
+    && invocation.source === (mode === "fixture" ? "fixture_launchd" : "launchd")
+    && [invocation.invocation_id, invocation.ref].every(text => typeof text === "string" && text.trim())
+    && formatTime(invocation.started_at) && slot <= invocation.started_at && invocation.started_at <= deadline;
+}
+
+function uniqueSuppliedInvocations(rows) {
+  const records = rows.flatMap(row => row.supplied_invocation ? [row.supplied_invocation] : []);
+  return ["ref", "invocation_id"].every(key => new Set(records.map(row => row[key])).size === records.length);
+}
+
+function renderPilotWorkspace(report) {
+  const labels = {upcoming: "Upcoming", awaiting_receipt: "Waiting for receipt",
+    receipt_missing: "Receipt missing", invalid_receipt: "Needs attention",
+    timing_unverified: "Receipt saved · Invocation unverified", timing_matched: "Receipt and invocation record match",
+    launchd_process_matched: "Launchd process matched · Trigger unverified"};
+  const checked = formatTime(report.checked_at);
+  if (!checked || !["recorded", "fixture"].includes(report.mode)
+      || typeof report.run_id !== "string" || !report.run_id
+      || typeof report.job_label !== "string" || !/^local\.ontrack\.timing\.[a-z0-9][a-z0-9.-]*$/.test(report.job_label)
+      || (report.saved_review !== undefined && (report.kind !== "pilot_operator" || report.saved_review !== true
+        || !/^[0-9a-f]{64}$/.test(report.confirmation ?? "")))
+      || report.scope !== "timing_only" || report.live_scheduler_proven !== false
+      || report.goal_recovery_proven !== false || !Array.isArray(report.slots) || report.slots.length !== 3
+      || (report.goal_observer_target !== undefined && (report.goal_observer_target?.host !== "local"
+        || typeof report.goal_observer_target.id !== "string" || !report.goal_observer_target.id))
+      || !report.slots.every((row, index) => formatTime(row?.slot) && row.closes_at === row.slot + 120
+        && (index === 0 || row.slot - report.slots[index - 1].slot === 600)
+        && Object.hasOwn(labels, row.state) && typeof row.reason === "string" && row.reason.trim()
+        && (row.state !== "upcoming" || report.checked_at < row.slot)
+        && (row.state !== "awaiting_receipt" || (row.slot <= report.checked_at && report.checked_at <= row.closes_at))
+        && (row.state !== "receipt_missing" || report.checked_at > row.closes_at)
+        && (!["timing_matched", "timing_unverified", "launchd_process_matched"].includes(row.state)
+          || (/^[a-f0-9]{64}$/.test(row.receipt_sha256 ?? "") && formatTime(row.started_at) && formatTime(row.finished_at)
+            && row.slot <= row.started_at && row.started_at <= row.finished_at
+            && row.finished_at <= Math.min(report.checked_at, row.closes_at)))
+        && (row.state !== "launchd_process_matched"
+          || (Number.isSafeInteger(row.launchd_pid) && row.launchd_pid > 0
+            && /^[a-f0-9]{64}$/.test(row.launchd_evidence_sha256 ?? "")
+            && formatTime(row.launchd_observed_at) && row.started_at <= row.launchd_observed_at
+            && row.launchd_observed_at <= row.finished_at))
+        && (row.launch_reason_debug === undefined || (report.mode === "recorded"
+          && ["launchd_process_matched", "timing_matched"].includes(row.state)
+          && typeof row.launch_reason_debug === "string" && row.launch_reason_debug.trim()
+          && row.launch_reason_debug.length <= 2048 && /^[a-f0-9]{64}$/.test(row.launch_reason_sha256 ?? "")
+          && formatTime(row.launch_reason_at) && row.finished_at <= row.launch_reason_at
+          && row.launch_reason_at <= Math.min(report.checked_at, row.closes_at)))
+        && (row.supplied_invocation === undefined || (["timing_matched", "receipt_missing"].includes(row.state)
+          && validSuppliedInvocation(row.supplied_invocation, row.slot,
+            row.state === "receipt_missing" ? row.closes_at : row.started_at, report.mode)))
+        && (row.invocation_hold === undefined || (row.state === "receipt_missing" && row.supplied_invocation === undefined
+          && typeof row.invocation_hold === "string" && row.invocation_hold.trim()))
+        && (row.calendar_log === undefined || validPilotCalendar(row, report))
+        && (row.goal_check === undefined || (row.goal_check?.kind === "goal_stall_check"
+          && report.goal_observer_target?.id === row.goal_check.target?.id && row.goal_check.target?.host === "local"
+          && typeof row.goal_check.reason === "string" && row.goal_check.reason.trim()
+          && row.goal_check.recovery_authorized === false)))) {
+    throw new Error("Invalid pilot slot view.");
+  }
+  if (!uniqueSuppliedInvocations(report.slots)) {
+    throw new Error("Invalid pilot slot view.");
+  }
+  const cards = document.createDocumentFragment();
+  if (report.kind === "pilot_operator") {
+    const trial = report.trial_review;
+    const observation = trial?.goal_observation;
+    const goalSource = report.goal_source_preflight;
+    const baseline = trial?.goal?.refreshed_baseline;
+    const native = trial?.goal?.native_resume_evidence;
+    const latest = report.slots.findLast(row => row.slot <= report.checked_at);
+    const removal = trial?.removal_evidence;
+    const stop = report.actions?.stop;
+    const firstAbsence = stop?.absence_readback;
+    const serviceTarget = report.service?.target;
+    const removals = {fixture: "Fixture only", removal_unverified: "Unverified",
+      owner_stop_due: "Pilot still registered · Owner Stop due",
+      absence_without_stop_readback: "Service absent · Earlier Stop readback unavailable",
+      removed_waiting_for_later_read: "Absent at removal · Later read pending",
+      absence_read_after_later_window: "Service absent at both checks"};
+    if (trial?.kind !== "pilot_trial_review" || trial.run_id !== report.run_id || trial.mode !== report.mode
+        || trial.checked_at !== report.checked_at || trial.live_pilot_proven !== false
+        || trial.matched_slots !== report.slots.filter(row => row.state === "timing_matched").length
+        || JSON.stringify(trial.missing_slots) !== JSON.stringify(report.slots
+          .filter(row => row.state === "receipt_missing").map(row => row.slot))
+        || !Object.hasOwn(removals, trial.removal)
+        || ((trial.removal === "fixture") !== (report.mode === "fixture"))
+        || ((trial.stop_due_at !== undefined) !== (trial.removal === "owner_stop_due"))
+        || (trial.removal === "owner_stop_due" && (report.mode !== "recorded" || report.state !== "registered"
+          || report.service?.state !== "present" || trial.stop_due_at !== report.slots.at(-1).closes_at + 1
+          || report.checked_at < trial.stop_due_at))
+        || ["absence_without_stop_readback", "absence_read_after_later_window", "removed_waiting_for_later_read"]
+          .includes(trial.removal)
+          && (report.state !== "removed" || report.service?.state !== "absent")
+        || (removal !== undefined && (!removal || report.mode !== "recorded"
+          || !formatTime(removal.after_stop) || removal.after_stop !== firstAbsence?.checked_at
+          || !formatTime(removal.latest_read) || removal.latest_read !== report.service?.checked_at
+          || stop?.target !== serviceTarget || stop.readback_state !== "removed" || stop.readback_at !== removal.after_stop
+          || !formatTime(stop.requested_at) || stop.requested_at > removal.after_stop || removal.after_stop > removal.latest_read
+          || !pilotServiceAbsent(firstAbsence, serviceTarget, report.job_label)
+          || !pilotServiceAbsent(report.service, serviceTarget, report.job_label)
+          || removal.origin !== (stop.absence_readback_origin ?? undefined)
+          || (removal.origin !== undefined && removal.origin !== "reconciled")
+          || removal.comparison_due !== Math.max(removal.after_stop + 1, report.slots.at(-1).closes_at + 601)
+          || trial.removal !== (removal.latest_read >= removal.comparison_due
+            ? "absence_read_after_later_window" : "removed_waiting_for_later_read")))
+        || typeof trial.goal?.reason !== "string" || !trial.goal.reason.trim()
+        || (native !== undefined && (!["held", "fixture", "source_review_required"].includes(trial.goal.state)
+          || !validNativeResumeEvidence(native, report.checked_at)))
+        || (baseline !== undefined && (!baseline || !["fixture", "source_review_required"].includes(trial.goal.state)
+          || !formatTime(baseline.scheduled_at) || !formatTime(baseline.before_at)
+          || baseline.scheduled_at >= baseline.before_at || baseline.before_at > report.checked_at
+          || !report.slots.some(row => row.goal_check?.state === "native_blocked"
+            && row.goal_check.observed_at === baseline.scheduled_at)))
+        || (goalSource !== undefined && (goalSource?.kind !== "pilot_goal_source_preflight"
+          || goalSource.mode !== report.mode || goalSource.run_id !== report.run_id
+          || goalSource.manifest_sha256 !== report.confirmation || !/^[a-f0-9]{64}$/.test(report.confirmation ?? "")
+          || goalSource.scope_sha256 !== report.goal_scope_review?.scope_sha256
+          || (goalSource.target?.id ?? null) !== (report.goal_observer_target?.id ?? null)
+          || (goalSource.target?.host ?? null) !== (report.goal_observer_target?.host ?? null)
+          || goalSource.recovery_authorized !== false || goalSource.live_scheduler_proven !== false
+          || !["observed", "held"].includes(goalSource.state)
+          || (goalSource.state === "observed" && (goalSource.mode !== "recorded"
+            || goalSource.route_state !== "native_goal_read" || typeof goalSource.turn !== "string" || !goalSource.turn
+            || typeof goalSource.source_reference !== "string" || !goalSource.source_reference
+            || !formatTime(goalSource.observed_at) || goalSource.observed_at > goalSource.checked_at))
+          || !formatTime(goalSource.checked_at) || goalSource.checked_at < report.checked_at
+          || typeof goalSource.reason !== "string" || !goalSource.reason.trim()))
+        || (trial.goal.reviewed_at !== undefined && (!formatTime(trial.goal.reviewed_at)
+          || trial.goal.reviewed_at > report.checked_at
+          || !["packet", "saved_review"].includes(trial.goal.evidence_source)
+          || !["fixture", "source_review_required"].includes(trial.goal.state)))
+        || (trial.goal.artifact_sha256 !== undefined && (trial.goal.evidence_source !== "packet"
+          || !/^[a-f0-9]{64}$/.test(trial.goal.artifact_sha256)
+          || !["fixture", "source_review_required"].includes(trial.goal.state)))
+        || (observation !== undefined && (observation?.recovery_authorized !== false
+          || !report.goal_observer_target || observation.target?.host !== "local"
+          || observation.target.id !== report.goal_observer_target.id
+          || observation.slot !== latest?.slot
+          || !["waiting", "held", "blocked_review", "active_stall_review", "observed"].includes(observation.state)
+          || typeof observation.reason !== "string" || !observation.reason.trim()
+          || ((observation.next_step !== undefined)
+            !== ["blocked_review", "active_stall_review"].includes(observation.state))
+          || (observation.next_step !== undefined && (typeof observation.next_step !== "string"
+            || !observation.next_step.trim() || !observation.turn
+            || latest?.goal_check?.state !== (observation.state === "blocked_review" ? "native_blocked" : "stall_candidate")
+            || latest.goal_check.goal_status !== (observation.state === "blocked_review" ? "blocked" : "active")
+            || latest.goal_check.evidence_source !== "codex_app_server.thread/goal/get"
+            || observation.observed_at !== latest.goal_check.observed_at
+            || observation.evidence_ref !== latest.goal_check.evidence_ref))
+          || (observation.turn !== undefined && observation.turn !== latest?.goal_check?.turn)))) {
+      throw new Error("Invalid pilot trial review.");
+    }
+    const overview = add(cards, "article", "");
+    add(overview, "h2", "Pilot trial evidence");
+    const fields = add(overview, "dl", "");
+    for (const [label, value] of [
+      ["Run ID", report.saved_review ? report.run_id : null],
+      ["Manifest SHA-256", report.saved_review ? report.confirmation : null],
+      ["Timing receipts matched", `${trial.matched_slots} of 3`],
+      ["Timing evidence hold", trial.timing_hold],
+      ["macOS log", report.calendar_log_hold],
+      ["Missing receipts", String(trial.missing_slots.length)],
+      ["Service removal", !removal && ["removed_waiting_for_later_read", "absence_read_after_later_window"]
+        .includes(trial.removal) ? removals.absence_without_stop_readback : removals[trial.removal]],
+      ["Stop due since", formatTime(trial.stop_due_at)],
+      [removal?.origin === "reconciled" ? "First verified absence (later read)" : "After Stop",
+        formatTime(removal?.after_stop)],
+      [trial.removal === "absence_read_after_later_window" ? "Later read" : "Later read due",
+        formatTime(trial.removal === "absence_read_after_later_window" ? removal?.latest_read : removal?.comparison_due)],
+      ["Goal source check", goalSource?.reason],
+      ["Scheduled Goal read", observation?.reason],
+      ["Observed turn", observation?.turn],
+      ["Next step", observation?.next_step],
+      ["Same-Goal recovery", trial.goal.reason],
+      ["Native resume evidence", native ? "Readbacks match · Review original sources" : null],
+      ["Action timestamp", formatTime(native?.action_at)],
+      ["Action evidence reference", native?.action_ref], ["After-read reference", native?.after_ref],
+      ["Original scheduled read", formatTime(baseline?.scheduled_at)],
+      ["Fresh before-action read", formatTime(baseline?.before_at)],
+      ["Successor file SHA-256", trial.goal.artifact_sha256],
+      ["Recovery evidence checked", formatTime(trial.goal.reviewed_at)],
+      ["Recovery evidence", trial.goal.evidence_source === "saved_review"
+        ? "Historical review · Open the packet for a current check" : null],
+    ]) {
+      if (value == null) continue;
+      add(fields, "dt", label);
+      add(fields, "dd", value);
+    }
+  }
+  for (const row of report.slots) {
+    const card = add(cards, "article", "");
+    add(card, "h2", formatTime(row.slot));
+    const legacyMatch = row.state === "timing_matched" && !row.supplied_invocation;
+    const badge = add(card, "p", legacyMatch ? "Receipt match · Source details unavailable" : labels[row.state]);
+    badge.className = "badge";
+    badge.dataset.state = ["receipt_missing", "invalid_receipt", "timing_unverified"].includes(row.state)
+      ? "gated" : row.state === "timing_matched" && !legacyMatch ? "verified" : "unverified";
+    const fields = add(card, "dl", "");
+    for (const [label, value] of [
+      ["What we saw", row.reason], ["Receipt window closes", formatTime(row.closes_at)],
+      ["Recorder started", formatTime(row.started_at)], ["Recorder finished", formatTime(row.finished_at)],
+      ["Receipt SHA-256", row.receipt_sha256],
+      ["Supplied invocation", row.supplied_invocation?.invocation_id],
+      ["Invocation source", row.supplied_invocation?.source],
+      ["Source reference", row.supplied_invocation?.ref],
+      ["Invocation started", formatTime(row.supplied_invocation?.started_at)],
+      ["Invocation evidence held", row.invocation_hold],
+      ["Launchd PID", row.launchd_pid], ["OS reason shown", row.launchd_reason],
+      ["Launchd readback SHA-256", row.launchd_evidence_sha256],
+      ["Launch reason (debug readback)", row.launch_reason_debug ?? row.launch_reason_hold],
+      ["Debug read at", formatTime(row.launch_reason_at)],
+      ["Debug readback SHA-256", row.launch_reason_sha256],
+      ["macOS log", row.calendar_log?.reason],
+      ["Invocation log reference", row.calendar_log?.invocation_reference
+        ? row.calendar_log.invocation_reference.reread ? "Original event re-read · Trigger unverified"
+          : "Original event unavailable · Trigger unverified" : null],
+      ["Goal check", row.goal_check?.reason ?? row.goal_check_hold],
+      ["Goal observation time", formatTime(row.goal_check?.observed_at)],
+      ["Goal created", formatTime(row.goal_check?.native_identity?.created_at)],
+    ]) {
+      if (value == null) continue;
+      add(fields, "dt", label);
+      add(fields, "dd", value);
+    }
+    if (row.calendar_log?.events) {
+      const entries = add(card, "details", "");
+      add(entries, "summary", "View macOS log entries");
+      const events = add(entries, "dl", "");
+      for (const event of row.calendar_log.events) {
+        add(events, "dt", event.timestamp);
+        add(events, "dd", event.message);
+        if (event.source_reference) add(events, "dd", event.source_reference);
+      }
+    }
+  }
+  statusLine.textContent = (report.mode === "fixture" ? "Fixture only" : "Pilot slot view")
+    + (report.saved_review ? " · Saved review" : "")
+    + " · " + report.job_label + " · Checked " + checked
+    + (report.goal_observer_target ? " · Timing and read-only Goal status" : " · Timing evidence only");
+  container.replaceChildren(cards);
+}
+
+function renderTimingAudit(report) {
+  const slots = report.slots;
+  if (!["fixture", "recorded"].includes(report.mode) || typeof report.run_id !== "string"
+      || !report.run_id || report.live_scheduler_proven !== false
+      || report.observation !== "not_collected" || report.approval !== "unknown"
+      || !Array.isArray(slots) || slots.length !== 3
+      || !slots.every((row, index) => formatTime(row?.slot)
+        && (index === 0 || row.slot - slots[index - 1].slot === 600)
+        && (row.accepted === true
+          ? row.reason === null && /^[0-9a-f]{64}$/.test(row.receipt_sha256 ?? "")
+          : row.accepted === false && typeof row.reason === "string" && row.reason.trim())
+        && (row.supplied_invocation === undefined || ((row.accepted || row.reason === "missing timing receipt")
+          && validSuppliedInvocation(row.supplied_invocation, row.slot, row.slot + 120, report.mode))))
+      || !uniqueSuppliedInvocations(slots)
+      || report.audit_passed !== slots.every(row => row.accepted)) {
+    throw new Error("Invalid timing-only audit.");
+  }
+  const cards = document.createDocumentFragment();
+  const provenance = report.mode === "fixture" ? "Fixture only" : "Saved timing audit";
+  statusLine.textContent = `${provenance} · ${slots.filter(row => row.accepted).length} of 3 receipt checks passed · Goal and approval evidence unavailable`;
+  for (const row of slots) {
+    const card = add(cards, "article", "");
+    add(card, "h2", formatTime(row.slot));
+    const missed = !row.accepted && /^missing (invocation;|timing receipt)/.test(row.reason);
+    const badge = add(card, "p", row.accepted ? "Receipt matched"
+      : row.reason === "missing timing receipt" ? "Receipt missing" : missed ? "Trigger unknown" : "Needs attention");
+    badge.className = "badge";
+    badge.dataset.state = row.accepted ? "verified" : "gated";
+    const fields = add(card, "dl", "");
+    for (const [label, value] of [
+      ["What we saw", row.reason],
+      ["Receipt SHA-256", row.receipt_sha256],
+      ["Supplied invocation", row.supplied_invocation?.invocation_id],
+      ["Source reference", row.supplied_invocation?.ref],
+      ["Invocation started", formatTime(row.supplied_invocation?.started_at)],
+      ["Next step", row.accepted ? "Retain the independent invocation evidence and verify pilot removal."
+        : missed ? "Check the original invocation record. Keep the slot open as unverified if evidence is absent."
+          : "Compare the original receipt and invocation against the declared slot."],
+    ]) {
+      if (value == null) continue;
+      add(fields, "dt", label);
+      add(fields, "dd", String(value));
+    }
+  }
+  container.replaceChildren(cards);
+}
+
+function renderPilotService(report) {
+  const label = report.label;
+  const target = typeof report.target === "string" ? report.target.match(/^gui\/(\d+)\/(.+)$/) : null;
+  const checked = formatTime(report.checked_at);
+  if (typeof label !== "string" || !/^local\.ontrack\.timing\.[a-z0-9][a-z0-9.-]*$/.test(label)
+      || !target || target[2] !== label || !checked || typeof report.diagnostic !== "string"
+      || !["absent", "present", "unverified"].includes(report.state)
+      || (report.state === "present" && report.exit_code !== 0)
+      || (report.state === "absent" && (report.exit_code !== 113 || !report.diagnostic.split("\n")
+        .includes(`Could not find service "${label}" in domain for user gui: ${target[1]}`)))) {
+    throw new Error("Invalid saved pilot service readback.");
+  }
+  const cards = document.createDocumentFragment();
+  const card = add(cards, "article", "");
+  add(card, "h2", label);
+  const badge = add(card, "p", {
+    absent: "Absent when checked", present: "Registered when checked", unverified: "Registration unknown",
+  }[report.state]);
+  badge.className = "badge";
+  badge.dataset.state = report.state === "unverified" ? "gated" : "verified";
+  const fields = add(card, "dl", "");
+  for (const [key, value] of [
+    ["Last checked", checked], ["Exact service", report.target],
+    ["What we saw", report.diagnostic || null],
+    ["Next step", {
+      absent: "For rollback, also confirm that no later pilot invocation or receipt appears.",
+      present: "Compare the registered service with the reviewed pilot definition.",
+      unverified: "Check the exact label and user domain before confirming rollback.",
+    }[report.state]],
+  ]) {
+    if (value === null) continue;
+    add(fields, "dt", key);
+    add(fields, "dd", value);
+  }
+  statusLine.textContent = "Saved pilot service readback · Status at the recorded time";
+  container.replaceChildren(cards);
+}
+
+function renderWatchAudit(report) {
+  const proof = report.supervised_recovery;
+  if (typeof report.three_consecutive !== "boolean" || !Array.isArray(report.receipts)
+      || report.receipts.length > 3
+      || !report.receipts.every(row => row?.wake?.kind === "dot_scheduled"
+        && formatTime(row.wake.at) && typeof row.qualifies === "boolean")
+      || (report.three_consecutive && (report.receipts.length !== 3
+        || !report.receipts.every((row, i) => row.qualifies
+          && (i === 0 || row.wake.at - report.receipts[i - 1].wake.at === 600))))
+      || (proof !== undefined && (typeof proof?.verified !== "boolean"
+        || (proof.verified && (typeof proof.turn !== "string" || !proof.turn
+          || !/^[0-9a-f]{64}$/.test(proof.receipt_sha256 ?? "")))))) {
+    throw new Error("Invalid saved Watch audit.");
+  }
+  const roster = report.current_roster_matches;
+  if (roster !== undefined && (!Array.isArray(roster) || roster.length !== report.receipts.length
+      || !roster.every((row, i) => row?.wake_id === report.receipts[i].wake.id
+        && typeof row.matches === "boolean" && (row.matches || !report.three_consecutive)))) {
+    throw new Error("Invalid Watch roster comparison.");
+  }
+  const cards = document.createDocumentFragment();
+  const recovery = add(cards, "article", "");
+  add(recovery, "h2", "Earlier supervised recovery");
+  if (proof?.verified) {
+    add(recovery, "p", "The saved audit verified the successor turn and output.");
+    const fields = add(recovery, "dl", "");
+    for (const [label, value] of [["Successor turn", proof.turn], ["Output receipt SHA-256", proof.receipt_sha256]]) {
+      add(fields, "dt", label);
+      add(fields, "dd", value);
+    }
+  } else {
+    add(recovery, "p", typeof proof?.reason === "string" ? proof.reason : "No verified recovery in this audit.");
+  }
+
+  for (const [index, receipt] of report.receipts.entries()) {
+    const card = add(cards, "article", "");
+    add(card, "h2", formatTime(receipt.wake.at));
+    const outdatedRoster = roster?.[index].matches === false;
+    const qualified = receipt.qualifies && !outdatedRoster;
+    const badge = add(card, "p", qualified ? "Runner marked qualified" : "On hold");
+    badge.className = "badge";
+    badge.dataset.state = qualified ? "verified" : "gated";
+    if (outdatedRoster) add(card, "p", "Thread roster changed since this receipt was saved.");
+    if (typeof receipt.dot?.reason === "string") add(card, "p", receipt.dot.reason);
+    if (Array.isArray(receipt.lanes)) {
+      const fields = add(card, "dl", "");
+      for (const lane of receipt.lanes) {
+        if (typeof lane?.lane !== "string" || typeof lane.reason !== "string") continue;
+        add(fields, "dt", Object.hasOwn(laneNames, lane.lane) ? laneNames[lane.lane] : lane.lane);
+        add(fields, "dd", lane.reason);
+      }
+    }
+    if (outdatedRoster) {
+      add(card, "p", "Next step: collect a new receipt for the current thread roster at the next real wake.");
+    } else if (!receipt.qualifies) {
+      add(card, "p", "Next step: collect the missing evidence at the next real wake.");
+    }
+  }
+  const window = report.expected_window;
+  if (window) {
+    if (!Array.isArray(window.slots) || window.slots.length !== 3
+        || !window.slots.every((row, i) => formatTime(row?.at)
+          && (i === 0 || row.at - window.slots[i - 1].at === 600)
+          && row.state === (report.receipts.some(receipt => receipt.wake.at === row.at)
+            ? "recorded" : "receipt_missing"))) {
+      throw new Error("Invalid expected Watch window.");
+    }
+    for (const row of window.slots) {
+      if (row.state !== "receipt_missing") continue;
+      const card = add(cards, "article", "");
+      add(card, "h2", formatTime(row.at));
+      add(card, "p", "Watch receipt missing · Trigger delivery unknown");
+      add(card, "p", "Next step: check the existing scheduler’s invocation evidence for this slot.");
+    }
+  }
+  statusLine.textContent = report.three_consecutive
+    ? "Saved Watch audit · Three consecutive checkpoints qualified"
+    : "Saved Watch audit · Three consecutive qualifying checkpoints still needed";
+  container.replaceChildren(cards);
+}
+
+let selection = 0;
+input.addEventListener("change", async () => {
+  const current = ++selection;
+  container.replaceChildren();
+  map.replaceChildren();
+  controls.hidden = true;
+  selectMap(false);
+  const file = input.files[0];
+  if (!file) {
+    statusLine.textContent = "Choose a saved decision, receipt, or audit.";
+    return;
+  }
+  statusLine.textContent = "Reading saved decisions…";
+  try {
+    const raw = await file.text();
+    if (current === selection) {
+      const report = JSON.parse(raw);
+      if (report?.state === "lane_batch" || report?.mode === "read_only_preflight") renderWake(report);
+      else if (report?.kind === "goal_resume_rehearsal") renderGoalResumeRehearsal(report);
+      else if (report?.kind === "native_goal_recovery_review") renderGoalRecovery(report);
+      else if (report?.kind === "pilot_workspace" || report?.kind === "pilot_operator") renderPilotWorkspace(report);
+      else if (report?.scope === "timing_only") renderTimingAudit(report);
+      else if (report?.kind === "pilot_service_readback") renderPilotService(report);
+      else if (report && Object.hasOwn(report, "three_consecutive")) renderWatchAudit(report);
+      else render(report);
+    }
+  } catch (error) {
+    if (current === selection) {
+      statusLine.textContent = `Unable to display the file. ${error.message}`;
+    }
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1697 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OnTrack one-shot checkpoint bundle",
+  "type": "object",
+  "required": [
+    "wake"
+  ],
+  "properties": {
+    "wake": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "kind": {
+          "enum": [
+            "dot_scheduled",
+            "manual_live",
+            "replay"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/epoch"
+        },
+        "schedule": {
+          "$ref": "#/$defs/text"
+        },
+        "trigger_ref": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "dot_scheduled"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "schedule",
+          "trigger_ref"
+        ]
+      }
+    },
+    "target": {
+      "$ref": "#/$defs/target"
+    },
+    "observation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/target"
+        },
+        {
+          "type": "object",
+          "required": [
+            "turn",
+            "turn_status",
+            "chat_status",
+            "read_at",
+            "source_ref"
+          ],
+          "properties": {
+            "turn": {
+              "$ref": "#/$defs/text"
+            },
+            "turn_status": {
+              "$ref": "#/$defs/text"
+            },
+            "chat_status": {
+              "$ref": "#/$defs/text"
+            },
+            "read_at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "uncertain_write": {
+              "type": "boolean"
+            },
+            "cursor": {
+              "enum": [
+                "free",
+                "occupied",
+                "unknown"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "target",
+        "goal",
+        "goal_ref",
+        "stop_criterion",
+        "last_action",
+        "prior_turn",
+        "action",
+        "acceptance",
+        "receipt_marker",
+        "expected_output",
+        "approval"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "goal": {
+          "$ref": "#/$defs/text"
+        },
+        "goal_ref": {
+          "$ref": "#/$defs/text"
+        },
+        "stop_criterion": {
+          "$ref": "#/$defs/text"
+        },
+        "last_action": {
+          "$ref": "#/$defs/text"
+        },
+        "prior_turn": {
+          "$ref": "#/$defs/text"
+        },
+        "acceptance": {
+          "$ref": "#/$defs/text"
+        },
+        "receipt_marker": {
+          "$ref": "#/$defs/text"
+        },
+        "expected_output": {
+          "$ref": "#/$defs/text"
+        },
+        "live_gate": {
+          "$ref": "#/$defs/text"
+        },
+        "action": {
+          "type": "object",
+          "required": [
+            "id",
+            "command",
+            "mode"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/text"
+            },
+            "command": {
+              "$ref": "#/$defs/text"
+            },
+            "mode": {
+              "enum": [
+                "offline",
+                "cursor"
+              ]
+            },
+            "requires": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "approval": {
+          "type": "object",
+          "required": [
+            "approved",
+            "key",
+            "ref",
+            "from",
+            "until",
+            "batch_id",
+            "batch_cutoff_at"
+          ],
+          "properties": {
+            "approved": {
+              "type": "boolean"
+            },
+            "key": {
+              "$ref": "#/$defs/sha256"
+            },
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "from": {
+              "$ref": "#/$defs/epoch"
+            },
+            "until": {
+              "$ref": "#/$defs/epoch"
+            },
+            "batch_id": {
+              "$ref": "#/$defs/text"
+            },
+            "batch_cutoff_at": {
+              "$ref": "#/$defs/epoch"
+            }
+          }
+        }
+      }
+    },
+    "proofs": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "reviewed_goal",
+                "stop_criterion",
+                "goal_ref",
+                "status"
+              ],
+              "properties": {
+                "reviewed_goal": {
+                  "$ref": "#/$defs/text"
+                },
+                "stop_criterion": {
+                  "$ref": "#/$defs/text"
+                },
+                "goal_ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "status": {
+                  "enum": [
+                    "current_native",
+                    "current_written"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "task": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "state"
+              ],
+              "properties": {
+                "state": {
+                  "enum": [
+                    "incomplete",
+                    "verified"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "blocker": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/text"
+                },
+                "action_id": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            }
+          ]
+        },
+        "command": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "status",
+                "command",
+                "marker"
+              ],
+              "properties": {
+                "status": {
+                  "const": "completed"
+                },
+                "command": {
+                  "$ref": "#/$defs/text"
+                },
+                "marker": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            }
+          ]
+        },
+        "work": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "completed",
+                    "inProgress"
+                  ]
+                },
+                "action_id": {
+                  "$ref": "#/$defs/text"
+                },
+                "effect": {
+                  "enum": [
+                    "verified",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "cursor_release": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "state"
+              ],
+              "properties": {
+                "state": {
+                  "const": "exclusive_released"
+                }
+              }
+            }
+          ]
+        },
+        "alternate": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "action_id",
+                "disposition"
+              ],
+              "properties": {
+                "action_id": {
+                  "$ref": "#/$defs/text"
+                },
+                "disposition": {
+                  "enum": [
+                    "unavailable",
+                    "denied",
+                    "out_of_scope"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "required": [
+        "key",
+        "target",
+        "prior_turn",
+        "new_turn",
+        "visible",
+        "ref",
+        "at"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/sha256"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "prior_turn": {
+          "$ref": "#/$defs/text"
+        },
+        "new_turn": {
+          "$ref": "#/$defs/text"
+        },
+        "visible": {
+          "const": true
+        },
+        "ref": {
+          "$ref": "#/$defs/text"
+        },
+        "at": {
+          "$ref": "#/$defs/epoch"
+        }
+      }
+    },
+    "receipt": {
+      "$ref": "#/$defs/text"
+    },
+    "decision": {
+      "enum": [
+        "active_no_restart",
+        "gated_no_restart"
+      ]
+    },
+    "batch": {
+      "type": "object",
+      "required": [
+        "id",
+        "cutoff_at",
+        "ref"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "cutoff_at": {
+          "$ref": "#/$defs/epoch"
+        },
+        "ref": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "checklist": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "action_id",
+        "prior_steps_ref",
+        "step"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/text"
+        },
+        "action_id": {
+          "$ref": "#/$defs/text"
+        },
+        "prior_steps_ref": {
+          "$ref": "#/$defs/text"
+        },
+        "step": {
+          "enum": [
+            3,
+            4
+          ]
+        },
+        "serial_handoff": {
+          "type": "boolean"
+        }
+      }
+    },
+    "lanes": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/lane"
+      }
+    },
+    "dot": {
+      "type": "object",
+      "required": [
+        "scope",
+        "caffeine",
+        "trigger",
+        "actions",
+        "ownership",
+        "prerequisite",
+        "report"
+      ],
+      "properties": {
+        "scope": {
+          "type": "object",
+          "required": [
+            "ref",
+            "at",
+            "state",
+            "roster"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "state": {
+              "const": "checked"
+            },
+            "roster": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/target"
+              }
+            }
+          }
+        },
+        "caffeine": {
+          "type": "object",
+          "required": [
+            "ref",
+            "at",
+            "pid",
+            "renewed",
+            "idle_display",
+            "idle_system"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "pid": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "renewed": {
+              "const": true
+            },
+            "idle_display": {
+              "const": true
+            },
+            "idle_system": {
+              "const": true
+            }
+          }
+        },
+        "trigger": {
+          "type": "object",
+          "required": [
+            "ref",
+            "at",
+            "slot",
+            "schedule"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "slot": {
+              "$ref": "#/$defs/epoch"
+            },
+            "schedule": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "actions": {
+          "type": "object",
+          "required": [
+            "ref",
+            "at",
+            "records"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "records": {
+              "type": "object",
+              "minProperties": 5,
+              "maxProperties": 5,
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "target",
+                  "turn",
+                  "disposition",
+                  "ref",
+                  "result"
+                ],
+                "properties": {
+                  "target": {
+                    "$ref": "#/$defs/target"
+                  },
+                  "turn": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "ref": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "result": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "disposition": {
+                    "enum": [
+                      "no_restart",
+                      "recovered",
+                      "restart_required"
+                    ]
+                  },
+                  "key": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "output_sha256": {
+                    "$ref": "#/$defs/sha256"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ownership": {
+          "type": "object",
+          "required": [
+            "ref",
+            "at",
+            "state"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "state": {
+              "enum": [
+                "verified_free",
+                "verified_held"
+              ]
+            },
+            "holder": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "if": {
+            "properties": {
+              "state": {
+                "const": "verified_held"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "holder"
+            ]
+          }
+        },
+        "prerequisite": {
+          "type": "object",
+          "required": [
+            "ref",
+            "at",
+            "gated_lanes",
+            "finding"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "gated_lanes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/text"
+              }
+            },
+            "finding": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "report": {
+          "type": "object",
+          "required": [
+            "ref",
+            "at",
+            "disposition"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "disposition": {
+              "enum": [
+                "delivered",
+                "logged_for_quiet_hours"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "collector_host": {
+      "$ref": "#/$defs/text"
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "id",
+        "host"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "host": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "proof": {
+      "type": "object",
+      "required": [
+        "target",
+        "turn",
+        "at",
+        "ref",
+        "content"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "turn": {
+          "$ref": "#/$defs/text"
+        },
+        "at": {
+          "$ref": "#/$defs/epoch"
+        },
+        "ref": {
+          "$ref": "#/$defs/text"
+        },
+        "content": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "lane": {
+      "type": "object",
+      "required": [
+        "lane",
+        "target",
+        "checklist"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "observation": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/target"
+            },
+            {
+              "type": "object",
+              "required": [
+                "turn",
+                "turn_status",
+                "chat_status",
+                "read_at",
+                "source_ref"
+              ],
+              "properties": {
+                "turn": {
+                  "$ref": "#/$defs/text"
+                },
+                "turn_status": {
+                  "$ref": "#/$defs/text"
+                },
+                "chat_status": {
+                  "$ref": "#/$defs/text"
+                },
+                "read_at": {
+                  "$ref": "#/$defs/epoch"
+                },
+                "source_ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "uncertain_write": {
+                  "type": "boolean"
+                },
+                "cursor": {
+                  "enum": [
+                    "free",
+                    "occupied",
+                    "unknown"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "plan": {
+          "type": "object",
+          "required": [
+            "target",
+            "goal",
+            "goal_ref",
+            "stop_criterion",
+            "last_action",
+            "prior_turn",
+            "action",
+            "acceptance",
+            "receipt_marker",
+            "expected_output",
+            "approval"
+          ],
+          "properties": {
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "goal": {
+              "$ref": "#/$defs/text"
+            },
+            "goal_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "stop_criterion": {
+              "$ref": "#/$defs/text"
+            },
+            "last_action": {
+              "$ref": "#/$defs/text"
+            },
+            "prior_turn": {
+              "$ref": "#/$defs/text"
+            },
+            "acceptance": {
+              "$ref": "#/$defs/text"
+            },
+            "receipt_marker": {
+              "$ref": "#/$defs/text"
+            },
+            "expected_output": {
+              "$ref": "#/$defs/text"
+            },
+            "live_gate": {
+              "$ref": "#/$defs/text"
+            },
+            "action": {
+              "type": "object",
+              "required": [
+                "id",
+                "command",
+                "mode"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/text"
+                },
+                "command": {
+                  "$ref": "#/$defs/text"
+                },
+                "mode": {
+                  "enum": [
+                    "offline",
+                    "cursor"
+                  ]
+                },
+                "requires": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/text"
+                  }
+                }
+              }
+            },
+            "approval": {
+              "type": "object",
+              "required": [
+                "approved",
+                "key",
+                "ref",
+                "from",
+                "until",
+                "batch_id",
+                "batch_cutoff_at"
+              ],
+              "properties": {
+                "approved": {
+                  "type": "boolean"
+                },
+                "key": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "from": {
+                  "$ref": "#/$defs/epoch"
+                },
+                "until": {
+                  "$ref": "#/$defs/epoch"
+                },
+                "batch_id": {
+                  "$ref": "#/$defs/text"
+                },
+                "batch_cutoff_at": {
+                  "$ref": "#/$defs/epoch"
+                }
+              }
+            }
+          }
+        },
+        "proofs": {
+          "type": "object",
+          "properties": {
+            "goal": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/proof"
+                },
+                {
+                  "required": [
+                    "reviewed_goal",
+                    "stop_criterion",
+                    "goal_ref",
+                    "status"
+                  ],
+                  "properties": {
+                    "reviewed_goal": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "stop_criterion": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "goal_ref": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "status": {
+                      "enum": [
+                        "current_native",
+                        "current_written"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "task": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/proof"
+                },
+                {
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "incomplete",
+                        "verified"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "blocker": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/proof"
+                },
+                {
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "action_id": {
+                      "$ref": "#/$defs/text"
+                    }
+                  }
+                }
+              ]
+            },
+            "command": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/proof"
+                },
+                {
+                  "required": [
+                    "status",
+                    "command",
+                    "marker"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "completed"
+                    },
+                    "command": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "marker": {
+                      "$ref": "#/$defs/text"
+                    }
+                  }
+                }
+              ]
+            },
+            "work": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/proof"
+                },
+                {
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "completed",
+                        "inProgress"
+                      ]
+                    },
+                    "action_id": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "effect": {
+                      "enum": [
+                        "verified",
+                        "failed"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "cursor_release": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/proof"
+                },
+                {
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "exclusive_released"
+                    }
+                  }
+                }
+              ]
+            },
+            "alternate": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/proof"
+                },
+                {
+                  "required": [
+                    "action_id",
+                    "disposition"
+                  ],
+                  "properties": {
+                    "action_id": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "disposition": {
+                      "enum": [
+                        "unavailable",
+                        "denied",
+                        "out_of_scope"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "dispatch": {
+          "type": "object",
+          "required": [
+            "key",
+            "target",
+            "prior_turn",
+            "new_turn",
+            "visible",
+            "ref",
+            "at"
+          ],
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/sha256"
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "prior_turn": {
+              "$ref": "#/$defs/text"
+            },
+            "new_turn": {
+              "$ref": "#/$defs/text"
+            },
+            "visible": {
+              "const": true
+            },
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            }
+          }
+        },
+        "receipt": {
+          "$ref": "#/$defs/text"
+        },
+        "decision": {
+          "enum": [
+            "active_no_restart",
+            "gated_no_restart"
+          ]
+        },
+        "batch": {
+          "type": "object",
+          "required": [
+            "id",
+            "cutoff_at",
+            "ref"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/text"
+            },
+            "cutoff_at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "ref": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "checklist": {
+          "type": "object",
+          "required": [
+            "run_id",
+            "action_id",
+            "prior_steps_ref",
+            "step"
+          ],
+          "properties": {
+            "run_id": {
+              "$ref": "#/$defs/text"
+            },
+            "action_id": {
+              "$ref": "#/$defs/text"
+            },
+            "prior_steps_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "step": {
+              "enum": [
+                3,
+                4
+              ]
+            },
+            "serial_handoff": {
+              "type": "boolean"
+            }
+          }
+        },
+        "lane": {
+          "$ref": "#/$defs/text"
+        },
+        "connector_read": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "source",
+                "collector_host",
+                "ref",
+                "at",
+                "thread",
+                "latest_turn"
+              ],
+              "properties": {
+                "source": {
+                  "const": "desktop_codex.read_thread"
+                },
+                "collector_host": {
+                  "$ref": "#/$defs/text"
+                },
+                "ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "at": {
+                  "$ref": "#/$defs/epoch"
+                },
+                "thread": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "hostId",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "hostId": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "status": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "$ref": "#/$defs/text"
+                        }
+                      }
+                    }
+                  }
+                },
+                "latest_turn": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "status": {
+                      "$ref": "#/$defs/text"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "source",
+                "collector_host",
+                "ref",
+                "at",
+                "threadId",
+                "latestTurn"
+              ],
+              "properties": {
+                "source": {
+                  "const": "codex_cloud.read_thread"
+                },
+                "collector_host": {
+                  "$ref": "#/$defs/text"
+                },
+                "ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "at": {
+                  "$ref": "#/$defs/epoch"
+                },
+                "threadId": {
+                  "$ref": "#/$defs/text"
+                },
+                "latestTurn": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "status": {
+                      "$ref": "#/$defs/text"
+                    }
+                  }
+                },
+                "expected_turn": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            }
+          ]
+        },
+        "goal_status_read": {
+          "type": "object",
+          "required": [
+            "source",
+            "collector_host",
+            "ref",
+            "at",
+            "target",
+            "turn",
+            "objective",
+            "status",
+            "version",
+            "producer",
+            "observer"
+          ],
+          "properties": {
+            "source": {
+              "const": "codex_native_goal"
+            },
+            "collector_host": {
+              "$ref": "#/$defs/text"
+            },
+            "ref": {
+              "$ref": "#/$defs/text"
+            },
+            "at": {
+              "$ref": "#/$defs/epoch"
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "turn": {
+              "$ref": "#/$defs/text"
+            },
+            "objective": {
+              "$ref": "#/$defs/text"
+            },
+            "status": {
+              "$ref": "#/$defs/text"
+            },
+            "version": {
+              "const": 1
+            },
+            "producer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "tool",
+                "thread_id",
+                "turn_id"
+              ],
+              "properties": {
+                "role": {
+                  "const": "worker"
+                },
+                "tool": {
+                  "const": "get_goal"
+                },
+                "thread_id": {
+                  "$ref": "#/$defs/text"
+                },
+                "turn_id": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            "observer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "connector_ref",
+                "turn_id",
+                "at",
+                "native_goal"
+              ],
+              "properties": {
+                "role": {
+                  "const": "dot"
+                },
+                "connector_ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "turn_id": {
+                  "$ref": "#/$defs/text"
+                },
+                "at": {
+                  "$ref": "#/$defs/epoch"
+                },
+                "native_goal": {
+                  "type": "object",
+                  "dependentRequired": {
+                    "source": ["target", "turn", "collector_host", "confirmed_at", "objective_sha256"]
+                  },
+                  "required": [
+                    "ref",
+                    "at",
+                    "status"
+                  ],
+                  "properties": {
+                    "ref": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "at": {
+                      "$ref": "#/$defs/epoch"
+                    },
+                    "status": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "source": {
+                      "const": "codex_app_server.thread/goal/get"
+                    },
+                    "target": {
+                      "$ref": "#/$defs/target"
+                    },
+                    "turn": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "collector_host": {
+                      "$ref": "#/$defs/text"
+                    },
+                    "confirmed_at": {
+                      "$ref": "#/$defs/epoch"
+                    },
+                    "objective_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "action_read": {
+          "type": "object",
+          "required": [
+            "action_id",
+            "connector_ref",
+            "item_id",
+            "expected_command"
+          ],
+          "properties": {
+            "action_id": {
+              "$ref": "#/$defs/text"
+            },
+            "connector_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "item_id": {
+              "$ref": "#/$defs/text"
+            },
+            "expected_command": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "effect_read": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/proof"
+            },
+            {
+              "required": [
+                "action_id",
+                "state"
+              ],
+              "properties": {
+                "action_id": {
+                  "$ref": "#/$defs/text"
+                },
+                "state": {
+                  "const": "verified"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "not": {
+        "required": [
+          "wake"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "plan"
+            ]
+          },
+          "then": {
+            "required": [
+              "batch",
+              "proofs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "const": "active_no_restart"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "proofs"
+            ],
+            "properties": {
+              "proofs": {
+                "required": [
+                  "goal",
+                  "task",
+                  "work"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "const": "gated_no_restart"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "checklist",
+              "proofs"
+            ],
+            "not": {
+              "required": [
+                "plan"
+              ]
+            },
+            "properties": {
+              "proofs": {
+                "required": [
+                  "goal",
+                  "task",
+                  "blocker",
+                  "alternate"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "plan"
+        ]
+      },
+      "then": {
+        "required": [
+          "batch",
+          "proofs"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "const": "active_no_restart"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "proofs"
+        ],
+        "properties": {
+          "proofs": {
+            "required": [
+              "goal",
+              "task",
+              "work"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "const": "gated_no_restart"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "checklist",
+          "proofs"
+        ],
+        "not": {
+          "required": [
+            "plan"
+          ]
+        },
+        "properties": {
+          "proofs": {
+            "required": [
+              "goal",
+              "task",
+              "blocker",
+              "alternate"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "target",
+        "observation"
+      ],
+      "not": {
+        "required": [
+          "lanes"
+        ]
+      }
+    },
+    {
+      "required": [
+        "lanes"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "target"
+            ]
+          },
+          {
+            "required": [
+              "observation"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

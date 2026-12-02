@@ -1,0 +1,528 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OnTrack checklist and transport v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "version",
+        "lanes"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lanes": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/lane"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "slot",
+        "checked_at",
+        "policy_sha256",
+        "lanes"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "fixture",
+            "operator"
+          ]
+        },
+        "slot": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checked_at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "lanes": {
+          "type": "object",
+          "required": [
+            "ableton",
+            "parallel_browser",
+            "local_meenu",
+            "ontrack",
+            "job_bot"
+          ],
+          "properties": {
+            "ableton": {
+              "$ref": "#/$defs/observation"
+            },
+            "parallel_browser": {
+              "$ref": "#/$defs/observation"
+            },
+            "local_meenu": {
+              "$ref": "#/$defs/observation"
+            },
+            "ontrack": {
+              "$ref": "#/$defs/observation"
+            },
+            "job_bot": {
+              "$ref": "#/$defs/observation"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "target": {
+      "type": "object",
+      "required": [
+        "id",
+        "host"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "host": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": [
+        "code",
+        "mode",
+        "requires",
+        "instruction",
+        "expected_readback"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "mode": {
+          "enum": [
+            "offline",
+            "cursor",
+            "owner_only"
+          ]
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "instruction": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "expected_readback": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "lane": {
+      "type": "object",
+      "required": [
+        "id",
+        "target",
+        "stop_evidence",
+        "actions"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "ableton",
+            "parallel_browser",
+            "local_meenu",
+            "ontrack",
+            "job_bot"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "stop_evidence": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/action"
+          }
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "required": [
+        "target",
+        "turn",
+        "at",
+        "ref",
+        "scope",
+        "scope_ref",
+        "write_state",
+        "turn_state"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "turn": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "scope": {
+          "enum": [
+            "active",
+            "paused",
+            "unknown"
+          ]
+        },
+        "scope_ref": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "write_state": {
+          "enum": [
+            "clear",
+            "uncertain",
+            "denied",
+            "unknown"
+          ]
+        },
+        "turn_state": {
+          "enum": [
+            "stopped",
+            "active",
+            "unknown"
+          ]
+        },
+        "goal": {
+          "type": "object",
+          "required": [
+            "target",
+            "turn",
+            "at",
+            "ref",
+            "status",
+            "independent"
+          ],
+          "properties": {
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "turn": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "status": {
+              "enum": [
+                "pursuing",
+                "blocked",
+                "paused",
+                "unknown"
+              ]
+            },
+            "independent": {
+              "type": "boolean"
+            }
+          }
+        },
+        "stop": {
+          "type": "object",
+          "required": [
+            "target",
+            "turn",
+            "at",
+            "ref",
+            "kind",
+            "verified",
+            "artifact"
+          ],
+          "properties": {
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "turn": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "kind": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "verified": {
+              "type": "boolean"
+            },
+            "artifact": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        "ownership": {
+          "type": "object",
+          "required": [
+            "target",
+            "turn",
+            "at",
+            "ref",
+            "state",
+            "lane"
+          ],
+          "properties": {
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "turn": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "state": {
+              "enum": [
+                "exclusive",
+                "unverified",
+                "occupied"
+              ]
+            },
+            "lane": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        "facts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "target",
+              "turn",
+              "at",
+              "ref",
+              "value"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/target"
+              },
+              "turn": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "ref": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "value": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "grants": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "approved",
+              "target",
+              "prior_turn",
+              "action_code",
+              "policy_sha256",
+              "ref",
+              "cutoff_at",
+              "from",
+              "until"
+            ],
+            "properties": {
+              "approved": {
+                "type": "boolean"
+              },
+              "target": {
+                "$ref": "#/$defs/target"
+              },
+              "prior_turn": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "action_code": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "policy_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "ref": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "cutoff_at": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "until": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "work": {
+          "type": "object",
+          "required": [
+            "target",
+            "turn",
+            "at",
+            "ref",
+            "key",
+            "action_code",
+            "kind",
+            "artifact",
+            "verified",
+            "produced_at"
+          ],
+          "properties": {
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "turn": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "action_code": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "kind": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "artifact": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "verified": {
+              "type": "boolean"
+            },
+            "produced_at": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "transport_envelope": {
+      "type": "object",
+      "required": [
+        "target",
+        "prior_turn",
+        "action_code",
+        "idempotency_key",
+        "canonical_payload",
+        "reconciliation_required_on_uncertain_delivery",
+        "dispatch_authorized"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "prior_turn": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "action_code": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "canonical_payload": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "reconciliation_required_on_uncertain_delivery": {
+          "const": true
+        },
+        "dispatch_authorized": {
+          "const": false
+        }
+      }
+    }
+  }
+}

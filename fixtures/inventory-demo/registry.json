@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "goals": [
+    {
+      "thread": "fixture:sample-inventory",
+      "version": 1,
+      "end_state": {
+        "labels_reviewed": 12
+      },
+      "proof_kind": "inventory_report",
+      "proof_screen": "review_panel",
+      "auxiliary": [
+        "screen"
+      ],
+      "independent_work": "Prepare a checklist for the sample labels.",
+      "source": {
+        "file": "sample-goal.md",
+        "reference": "fixture:sample-goal/v1",
+        "excerpt": "Review twelve fictional supply labels in the sample inventory report.",
+        "sha256": "cfbf61c443e7ef94888ab27bcb99c399401c3d85b1f9274237d8a32fa5acfd3f"
+      },
+      "action": {
+        "type": "review_sample_inventory",
+        "route": "same_thread",
+        "requires": {
+          "review_ready": "Open the sample report for independent review."
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "fixture:sample-inventory": {
+    "thread": "fixture:sample-inventory",
+    "observed_at": 100,
+    "reference": "fixture:sample-read/100",
+    "access": "verified",
+    "owner_state": "active",
+    "owner_reference": "fixture:owner-note",
+    "cursor": "free",
+    "tool": "available",
+    "lane": "stalled",
+    "incident": "sample-stall",
+    "failed_attempt": "The sample report is pending.",
+    "proof_kind": "inventory_report",
+    "auxiliary": {
+      "screen": "setup"
+    },
+    "measurements": {
+      "labels_reviewed": 4
+    },
+    "prerequisites": {
+      "review_ready": false
+    }
+  }
+}
