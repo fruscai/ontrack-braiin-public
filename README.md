@@ -1,5 +1,7 @@
 # OnTrack / Braiin
 
+[Contributing](CONTRIBUTING.md) · [Security and privacy](SECURITY.md) · [Source history](https://github.com/fruscai/ontrack-braiin-public/commits/main/)
+
 ## Purpose
 
 OnTrack classifies a reviewed goal from a scheduler-supplied wake and independent observations. It pins the registry, compares verified progress against the finish line, and identifies missing proof or an owner handoff. The default command is read-only. Simulated delivery uses disposable local SQLite state and fixture-only recipient IDs. This checkout includes a macOS timing-pilot planner and recorder. Live receiver, scheduler enrollment, model and account integrations are outside this source release.
@@ -330,12 +332,16 @@ The tests contain a disposable version 1 packet. A matching recorded
 packet still requires checking the original supported sources. Keep
 real packet contents, output files and reviews outside the checkout.
 
-## Contributing
+## Reproducing a gated decision
 
-Start with the synthetic registry in the quickstart. When changing a timing rule, test the tick immediately before the boundary and the tick at the boundary. Share the synthetic timestamp and expected state without sharing a live registry.
+[ontrack.py](ontrack.py) evaluates registry entries against evidence. [due_check.py](due_check.py) handles local recovery requests and receipt reconciliation. [The inventory fixture](fixtures/inventory-demo) exercises the evaluation path without a live receiver.
 
-From the repository root, run the following check in a POSIX shell.
+Use the two tick commands in the inventory demo in order. The fixture at time 100 returns `gated`. The fixture at 120 returns `complete`. Compare the evidence files before changing the clock. The decision depends on the evidence as well as the time.
 
-```sh
-python3 -B -m unittest test_inventory_fixture test_due_check test_goal_stall_check
-```
+**Troubleshooting.** If validation fails, confirm that the registry and its reviewed digest come from the same checkout. Do not replace a mismatched digest with a newly computed value merely to make the check pass.
+
+## Source status
+
+**December 26, 2026.** The six fixture tests passed. The inventory example returned gated at time 100 and complete at 120. No live receiver was contacted.
+
+No GitHub release was published as of this check. Use the source history above to identify the revision you tested.
