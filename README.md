@@ -329,3 +329,13 @@ the output file's digest and write time. Missing proof exits 1 with a held repor
 The tests contain a disposable version 1 packet. A matching recorded
 packet still requires checking the original supported sources. Keep
 real packet contents, output files and reviews outside the checkout.
+
+## Contributing
+
+Start with the synthetic registry in the quickstart. When changing a timing rule, test the tick immediately before the boundary and the tick at the boundary. Share the synthetic timestamp and expected state without sharing a live registry.
+
+From the repository root, run the following check in a POSIX shell.
+
+```sh
+python3 -B -m unittest test_inventory_fixture test_due_check test_goal_stall_check
+```
