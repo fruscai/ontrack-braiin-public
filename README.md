@@ -6,8 +6,12 @@ OnTrack classifies a reviewed goal from a scheduler-supplied wake and independen
 
 ## Start
 
-Use Python 3.10+ with the standard library. The included fictional inventory
-demo runs locally without setup or live dispatch.
+Use Python 3.10+ with the standard library. Clone the public source, then run the included fictional inventory demo locally without setup or live dispatch.
+
+```sh
+git clone https://github.com/fruscai/ontrack-braiin-public.git
+cd ontrack-braiin-public
+```
 
 ```sh
 demo=fixtures/inventory-demo
@@ -15,8 +19,10 @@ pin=$(cat "$demo/registry.sha256")
 python3 -B ontrack.py --synthetic-registry --registry "$demo/registry.json" --registry-sha256 "$pin" validate
 python3 -B ontrack.py --synthetic-registry --registry "$demo/registry.json" --registry-sha256 "$pin" tick --at 100 --evidence "$demo/gated.json"
 python3 -B ontrack.py --synthetic-registry --registry "$demo/registry.json" --registry-sha256 "$pin" tick --at 120 --evidence "$demo/complete.json"
-python3 -B -m unittest -v test_inventory_fixture test_due_check test_goal_stall_check test_goal_route_preflight
+python3 -B -m unittest -v test_inventory_fixture test_due_check test_goal_stall_check
 ```
+
+The three test modules above passed six fixture tests in an isolated checkout of source commit `78a4de1` with network denied. This does not establish live dispatch or recovery. The additional `test_goal_route_preflight` module includes host-specific inspection tests and is not part of that verified offline run. Run it on a reviewed host only when appropriate.
 
 The two ticks report `gated` and `complete`, with `live_dispatch: false` in both
 cases. The synthetic registry supports read-only evaluation. Use an explicit
